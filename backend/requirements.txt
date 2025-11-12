@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+torch
+opencv-python
+numpy
+requests
+python-dotenv
+mss
+obsws-python==1.7.2
+motor
+pydantic

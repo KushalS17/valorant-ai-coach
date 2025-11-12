@@ -1,0 +1,20 @@
+*{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Roboto,Arial}
+body{margin:0;background:linear-gradient(180deg,#070707,#0b0b0b);color:#fff}
+.app{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+.card.login{width:420px;background:#0f0f10;padding:24px;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,0.6);text-align:center}
+.card.login input{width:100%;padding:10px;margin:10px 0;border-radius:8px;background:#080808;border:1px solid #222;color:#fff}
+.card.login button{padding:10px 16px;border-radius:8px;background:#ff4655;border:none;color:#fff;cursor:pointer}
+.dashboard{width:100%;max-width:1000px}
+.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.brand{font-weight:700;color:#ff4655;font-size:20px}
+.status{display:flex;gap:12px;align-items:center}
+.dot{width:12px;height:12px;border-radius:50%;background:#666}
+.dot.recording_started{background:gold}
+.dot.analyzing{background:#7c4dff}
+.dot.feedback_ready{background:limegreen}
+.conn.ok{color:limegreen}
+.conn.bad{color:#ff6b6b}
+.main{display:grid;grid-template-columns:1fr 420px;gap:16px}
+.panel{background:#0f1113;padding:16px;border-radius:10px;min-height:180px}
+.feedback-text{white-space:pre-wrap;line-height:1.4}
+.footer{margin-top:12px;color:#9aa0a6}
