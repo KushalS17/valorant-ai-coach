@@ -9,3 +9,5 @@ mss
 obsws-python==1.7.2
 motor
 pydantic
+google-generativeai
+Pillow

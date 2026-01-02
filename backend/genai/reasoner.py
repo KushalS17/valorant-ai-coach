@@ -1,7 +1,7 @@
 """
 genai_reasoner.py
-Provides GPT-5 Vision reasoning for Valorant AI Coach.
-Compatible with OpenAI Responses API (2025+)
+Provides Gemini Vision reasoning for Valorant AI Coach.
+Migrated from OpenAI GPT-5 Vision to Google Gemini Pro Vision.
 """
 
 import os
@@ -13,11 +13,27 @@ import cv2
 from dotenv import load_dotenv
 from typing import Any, List, Dict, Optional
 
-load_dotenv()
+# Load .env from backend directory
+backend_dir = os.path.dirname(os.path.dirname(__file__))
+env_path = os.path.join(backend_dir, '.env')
+load_dotenv(env_path)
 
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+if not GEMINI_API_KEY:
+    raise EnvironmentError("⚠️ Missing GEMINI_API_KEY in .env file!")
+
+# Import Gemini functions
+try:
+    from .gemini_reasoner import ask_gemini_vision, analyze_clip as gemini_analyze_clip
+    HAS_GEMINI = True
+    print("[reasoner] ✅ Gemini Vision available")
+except ImportError:
+    HAS_GEMINI = False
+    print("[reasoner] ❌ Gemini Vision not available")
+
+# Legacy OpenAI fallback (if needed)
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
-if not OPENAI_API_KEY:
-    raise EnvironmentError("⚠️ Missing OPENAI_API_KEY in .env file!")
+HAS_OPENAI = bool(OPENAI_API_KEY)
 
 
 # =============================================================
@@ -32,30 +48,41 @@ def encode_frame_to_base64(frame_bgr) -> str:
 
 
 # =============================================================
-# Ask GPT-5 Vision (single-round)
+# Ask Gemini Vision (primary method)
 # =============================================================
 async def ask_gpt5_vision(prompt: str, keyframes_bgr: Optional[List[Any]] = None) -> str:
     """
-    Async GPT-5 Vision query.
+    Async Gemini Vision query (replaces GPT-5 Vision).
     Used by AutoRecorder for quick analysis.
     """
-    url = "https://api.openai.com/v1/responses"
-    headers = {
-        "Authorization": f"Bearer {OPENAI_API_KEY}",
-        "Content-Type": "application/json"
-    }
+    if HAS_GEMINI:
+        return await ask_gemini_vision(prompt, keyframes_bgr)
+    elif HAS_OPENAI:
+        # Fallback to OpenAI if available
+        return await ask_openai_vision_fallback(prompt, keyframes_bgr)
+    else:
+        return "❌ No AI service available. Please configure GEMINI_API_KEY or OPENAI_API_KEY"
 
-    content = [{"type": "text", "text": prompt}]
-    if keyframes_bgr:
-        for f in keyframes_bgr:
-            content.append({"type": "image_url", "image_url": encode_frame_to_base64(f)})
 
-    payload = {
-        "model": "gpt-4o-mini",  # fallback lightweight model
-        "input": [{"role": "user", "content": content}],
-    }
-
+async def ask_openai_vision_fallback(prompt: str, keyframes_bgr: Optional[List[Any]] = None) -> str:
+    """Fallback to OpenAI if Gemini is not available."""
     try:
+        url = "https://api.openai.com/v1/responses"
+        headers = {
+            "Authorization": f"Bearer {OPENAI_API_KEY}",
+            "Content-Type": "application/json"
+        }
+
+        content = [{"type": "text", "text": prompt}]
+        if keyframes_bgr:
+            for f in keyframes_bgr:
+                content.append({"type": "image_url", "image_url": encode_frame_to_base64(f)})
+
+        payload = {
+            "model": "gpt-4o-mini",
+            "input": [{"role": "user", "content": content}],
+        }
+
         response = await asyncio.to_thread(
             requests.post,
             url,
@@ -72,7 +99,7 @@ async def ask_gpt5_vision(prompt: str, keyframes_bgr: Optional[List[Any]] = None
         )
         return text
     except Exception as e:
-        return f"[ask_gpt5_vision] ❌ {e}"
+        return f"[OpenAI fallback] ❌ {e}"
 
 
 # =============================================================
@@ -80,8 +107,18 @@ async def ask_gpt5_vision(prompt: str, keyframes_bgr: Optional[List[Any]] = None
 # =============================================================
 async def analyze_clip(frames: List[Any], summary: Optional[str] = None) -> Dict[str, Any]:
     """
-    Full-clip GPT-5 Vision analysis with structured JSON response.
+    Full-clip Gemini Vision analysis with structured JSON response.
     """
+    if HAS_GEMINI:
+        return await gemini_analyze_clip(frames, summary)
+    elif HAS_OPENAI:
+        return await analyze_clip_openai_fallback(frames, summary)
+    else:
+        return {"error": "No AI service available. Please configure GEMINI_API_KEY or OPENAI_API_KEY"}
+
+
+async def analyze_clip_openai_fallback(frames: List[Any], summary: Optional[str] = None) -> Dict[str, Any]:
+    """Fallback to OpenAI if Gemini is not available."""
     if not frames:
         return {"error": "No frames provided."}
 
@@ -98,8 +135,8 @@ async def analyze_clip(frames: List[Any], summary: Optional[str] = None) -> Dict
             *[{"type": "image_url", "image_url": encode_frame_to_base64(f)} for f in keyframes]
         ],
         "instructions": (
-            "Return a JSON response with two keys: 'insights' (brief analysis) "
-            "and 'suggestions' (a list of 3 actionable tips)."
+            "Return a JSON response with keys: 'crosshair', 'rotation', 'utility', "
+            "'positioning', 'economy', 'insights', 'suggestions'. Each score should be 0.0-1.0."
         ),
     }
 
@@ -124,7 +161,7 @@ async def analyze_clip(frames: List[Any], summary: Optional[str] = None) -> Dict
             .get("text", "No analysis returned.")
         )
 
-        # Attempt to parse JSON if GPT returns structured data
+        # Attempt to parse JSON
         try:
             return json.loads(output)
         except json.JSONDecodeError:

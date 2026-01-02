@@ -24,16 +24,3 @@ class CLIPEmbedder:
         return emb
 
 
-# -------------------------------
-# TEST
-# -------------------------------
-if __name__ == "__main__":
-    import cv2
-    img_path = '../sample_capture.png'
-    img = cv2.imread(img_path)
-    if img is None:
-        raise FileNotFoundError(f"Image '{img_path}' not found!")
-
-    embedder = CLIPEmbedder()
-    vec = embedder.embed_image(img)
-    print("Embedding length:", len(vec))

@@ -1,6 +1,6 @@
 """
 capture_client.py
-OBS (obsws-python 1.7.2) + MSS fallback capture client.
+OBS (obsws-python 1.7.2) + MSS capture client.
 Provides: async get_frame(prefer_obs=True, source_name='Game Capture')
 """
 
@@ -20,6 +20,7 @@ try:
     import obsws_python as obs  # type: ignore
     # don't attempt to use ReqClient as a static type — Pylance gets confused
     HAS_OBS = True
+    print("[capture_client] ✅ obsws-python available. OBS capture enabled.")
 except Exception:
     obs = None
     HAS_OBS = False
@@ -28,6 +29,7 @@ except Exception:
 try:
     import mss  # type: ignore
     HAS_MSS = True
+    print("[capture_client] ✅ mss available. Screen capture enabled.")
 except Exception:
     mss = None
     HAS_MSS = False
@@ -44,6 +46,7 @@ OBS_SOURCE_NAME = os.getenv("OBS_SOURCE_NAME", "Game Capture")
 FRAME_W = int(os.getenv("FRAME_RESIZE_WIDTH", "1280"))
 FRAME_H = int(os.getenv("FRAME_RESIZE_HEIGHT", "720"))
 SCREEN_INDEX = int(os.getenv("SCREEN_CAPTURE_INDEX", "0"))
+
 
 # --------------------------
 # Runtime client (Any to avoid Pylance typing issues)
@@ -82,11 +85,13 @@ def get_frame_from_obs(source_name: str = OBS_SOURCE_NAME):
     """Synchronous capture from OBS source (returns BGR ndarray or None)."""
     global obs_client
     if obs_client is None and not init_obs():
+        print("[capture_client] OBS client not initialized")
         return None
 
     try:
         client = obs_client
         if client is None:
+            print("[capture_client] OBS client is None")
             return None
 
         # obsws-python v1.7.2 request signature:
@@ -101,6 +106,7 @@ def get_frame_from_obs(source_name: str = OBS_SOURCE_NAME):
 
         image_data = getattr(response, "image_data", None)
         if not image_data:
+            print(f"[capture_client] No image data from OBS source '{source_name}'")
             return None
 
         # decode base64 to bytes -> numpy -> opencv
@@ -108,11 +114,14 @@ def get_frame_from_obs(source_name: str = OBS_SOURCE_NAME):
         arr = np.frombuffer(img_bytes, np.uint8)
         frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
         if frame is None:
+            print("[capture_client] Failed to decode OBS frame")
             return None
 
         # resize to configured resolution
         if FRAME_W > 0 and FRAME_H > 0:
             frame = cv2.resize(frame, (FRAME_W, FRAME_H), interpolation=cv2.INTER_LINEAR)
+        
+        print(f"[capture_client] ✅ OBS frame captured: {frame.shape}")
         return frame
 
     except Exception as e:
@@ -149,7 +158,13 @@ def get_frame_from_screen():
 # Async wrapper used by recorder
 # --------------------------
 async def get_frame(prefer_obs: bool = True, source_name: str = OBS_SOURCE_NAME):
-    """Async wrapper that returns a frame (BGR ndarray) or None."""
+    """Async wrapper that returns a frame (BGR ndarray) or None.
+    
+    Args:
+        prefer_obs: Whether to prefer OBS capture over other methods
+        source_name: OBS source name for capture
+    """
+    # Original logic: OBS vs screen capture
     frame = get_frame_from_obs(source_name) if prefer_obs else get_frame_from_screen()
     if frame is None:
         frame = get_frame_from_screen() if prefer_obs else get_frame_from_obs(source_name)
